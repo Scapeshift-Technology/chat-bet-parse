@@ -1737,8 +1737,8 @@ function parseSeries(
   }
 
   // The team is everything before the optional "N game" / "N-Game" length and
-  // "series"; anchored so an invalid prefix is validated, never skipped.
-  const teamMatch = contractText.match(/^(.*?)\s*(?:\d+\s*-?\s*game\s*)?series/i);
+  // the last "series"; anchored so an invalid prefix is validated, never skipped.
+  const teamMatch = contractText.match(/^(.*?)\s*(?:\d+\s*-?\s*game\s*)?series(?!.*series)/i);
 
   if (!teamMatch) {
     throw new InvalidContractTypeError(rawInput, contractText);

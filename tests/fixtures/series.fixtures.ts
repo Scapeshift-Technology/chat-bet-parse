@@ -95,5 +95,15 @@ export const seriesTestCases: TestCase[] = [
     expectedSize: 2000,
     expectedTeam1: "Saint Mary's",
     expectedSeriesLength: 3
+  },
+  {
+    description: 'YG Series team name containing the word series is kept whole',
+    input: 'YG Series Aces series -110 = 1k',
+    expectedChatType: 'fill',
+    expectedContractType: 'Series',
+    expectedPrice: -110,
+    expectedSize: 1000,
+    expectedTeam1: 'Series Aces',
+    expectedSeriesLength: 3
   }
 ];
