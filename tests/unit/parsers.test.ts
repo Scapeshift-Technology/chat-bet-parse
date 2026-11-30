@@ -414,6 +414,10 @@ describe('Chat Bet Parsing', () => {
   // Series
   describe('Series', () => {
     test.each(seriesTestCases)('$description', validateTestCase);
+    test.each(seriesTestCases)('$description: Contestant is the whole team', testCase => {
+      const contract = parseChat(testCase.input).contract;
+      expect('Contestant' in contract && contract.Contestant).toBe(testCase.expectedTeam1);
+    });
   });
 
   // Order Size Parsing

@@ -73,5 +73,27 @@ export const seriesTestCases: TestCase[] = [
     expectedRotationNumber: 856,
     expectedTeam1: 'St. Louis Cardinals',
     expectedSeriesLength: 5
+  },
+
+  // Team names are kept whole (issue #9)
+  {
+    description: 'YG Series team name starting with digits is kept whole',
+    input: 'YG 49ers series -110 = 1k',
+    expectedChatType: 'fill',
+    expectedContractType: 'Series',
+    expectedPrice: -110,
+    expectedSize: 1000,
+    expectedTeam1: '49ers',
+    expectedSeriesLength: 3
+  },
+  {
+    description: 'YG Series team name with an apostrophe is kept whole',
+    input: "YG Saint Mary's 3 game series +105 = 2k",
+    expectedChatType: 'fill',
+    expectedContractType: 'Series',
+    expectedPrice: 105,
+    expectedSize: 2000,
+    expectedTeam1: "Saint Mary's",
+    expectedSeriesLength: 3
   }
 ];
