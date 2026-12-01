@@ -69,6 +69,7 @@ import {
   parsePeriod,
   parseGameNumber,
   parseRotationNumber,
+  parseTeam,
   parseTeams,
   MATCHUP_SEPARATOR,
   NUMERIC_TEAM_NAME_PREFIX,
@@ -1735,25 +1736,15 @@ function parseSeries(
     }
   }
 
-  // Extract team (before "series" and any numbers/modifiers)
-  // Handle different series format patterns - try most specific patterns first
-  let teamMatch = contractText.match(/([a-zA-Z\s&.]+?)\s*\d+-game\s*series/i);
-
-  if (!teamMatch) {
-    // Try pattern for "series/X" format
-    teamMatch = contractText.match(/([a-zA-Z\s&.]+?)\s*series\/\d+/i);
-  }
-
-  if (!teamMatch) {
-    // Try regular patterns
-    teamMatch = contractText.match(/([a-zA-Z\s&.]+?)\s*(?:(?:\d+\s*game\s*)?series|series)/i);
-  }
+  // The team is everything before the optional "N game" / "N-Game" length and
+  // the last "series"; anchored so an invalid prefix is validated, never skipped.
+  const teamMatch = contractText.match(/^(.*?)\s*(?:\d+\s*-?\s*game\s*)?series(?!.*series)/i);
 
   if (!teamMatch) {
     throw new InvalidContractTypeError(rawInput, contractText);
   }
 
-  const team = teamMatch[1].trim();
+  const team = parseTeam(teamMatch[1], rawInput);
 
   return {
     League: league,

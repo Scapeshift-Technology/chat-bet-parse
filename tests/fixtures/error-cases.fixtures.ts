@@ -126,6 +126,18 @@ export const errorTestCases: ErrorTestCase[] = [
     expectedErrorType: 'InvalidTeamFormatError',
     expectedErrorMessage: 'Team1 and Team2 cannot be the same: "MIN"'
   },
+  {
+    description: 'Series bet with a glued-junk team prefix is not skipped to an empty team (issue #9)',
+    input: 'YG Yankees+105 series @ -120 = 1k',
+    expectedErrorType: 'InvalidTeamFormatError',
+    expectedErrorMessage: 'Invalid team format: "Yankees+105"'
+  },
+  {
+    description: 'Series bet with no team at all',
+    input: 'YG series @ -120 = 1k',
+    expectedErrorType: 'InvalidTeamFormatError',
+    expectedErrorMessage: 'Team name cannot be empty'
+  },
 
   // Message too short
   {
