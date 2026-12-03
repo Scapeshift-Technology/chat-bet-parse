@@ -32,7 +32,7 @@ lifecycle scripts only for directory publishes, so the CI tarball publish never 
 
 - The bytes npm serves are the bytes CI packed, with a provenance attestation tying them
   to this repository and workflow run.
-- The release matrix no longer builds on Node 18; like `ci.yml`, it tests on 18 and 20
+- The release matrix no longer builds on Node 18; like `ci.yml`, it tests on 18, 20 and 22
   and builds once on 20.
 - If the GitHub Release step fails after a successful publish, re-running the failed
   job creates it without republishing.
