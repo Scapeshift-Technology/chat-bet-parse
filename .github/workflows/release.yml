@@ -110,7 +110,8 @@ jobs:
     permissions:
       id-token: write # npm provenance attestation
     env:
-      TARBALL: tarball/${{ needs.build.outputs.tarball }}
+      # ./ prefix: npm reads a bare `dir/x.tgz` as a GitHub shorthand.
+      TARBALL: ./tarball/${{ needs.build.outputs.tarball }}
     steps:
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
