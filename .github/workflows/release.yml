@@ -24,7 +24,7 @@ jobs:
         # --ignore-scripts this was masked by esbuild's postinstall fetching
         # the binary over the network, outside the lockfile. engines is
         # >=18 to match.
-        node-version: [18.x, 20.x]
+        node-version: [18.x, 20.x, 22.x]
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
