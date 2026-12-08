@@ -1961,34 +1961,38 @@ function strongestSportSource(
 // MAIN PARSING FUNCTIONS
 // ==============================================================================
 
+type MoneySource = NonNullable<ParseDiagnostics['moneySource']>;
+
 /**
- * Calculate final Risk and ToWin from parsed size tokens and price
+ * Calculate final Risk and ToWin from parsed size tokens and price, and
+ * where they came from: both written ('stated'), or worked out from the
+ * price ('price').
  */
 function calculateFinalRiskAndToWin(
   price: number,
   size?: number,
   risk?: number,
   toWin?: number
-): { risk?: number; toWin?: number; size?: number } {
+): { risk?: number; toWin?: number; size?: number; moneySource?: MoneySource } {
   // If both risk and toWin are specified, use them as-is
   if (risk !== undefined && toWin !== undefined) {
-    return { risk, toWin };
+    return { risk, toWin, moneySource: 'stated' };
   }
 
   // If only risk is specified, calculate toWin from price
   if (risk !== undefined && toWin === undefined) {
-    return { risk, toWin: calculateToWinFromRisk(price, risk) };
+    return { risk, toWin: calculateToWinFromRisk(price, risk), moneySource: 'price' };
   }
 
   // If only toWin is specified, calculate risk from price
   if (toWin !== undefined && risk === undefined) {
-    return { risk: calculateRiskFromToWin(price, toWin), toWin };
+    return { risk: calculateRiskFromToWin(price, toWin), toWin, moneySource: 'price' };
   }
 
   // If only size is specified (backward compat), calculate both risk and toWin
   if (size !== undefined) {
     const calculated = calculateRiskAndToWin(price, size);
-    return { risk: calculated.risk, toWin: calculated.toWin, size };
+    return { risk: calculated.risk, toWin: calculated.toWin, size, moneySource: 'price' };
   }
 
   // No size info provided
@@ -2018,6 +2022,7 @@ function parseChatOrderInternal(
 
   // Calculate final risk and toWin from tokens
   const amounts = calculateFinalRiskAndToWin(tokens.price!, tokens.size, tokens.risk, tokens.toWin);
+  if (diagnostics && amounts.moneySource) diagnostics.moneySource = amounts.moneySource;
 
   // Handle writein contracts
   if (isWriteinTokens(tokens)) {
@@ -2089,6 +2094,7 @@ function parseChatFillInternal(
 
   // Calculate final risk and toWin from tokens
   const amounts = calculateFinalRiskAndToWin(tokens.price!, tokens.size, tokens.risk, tokens.toWin);
+  if (diagnostics && amounts.moneySource) diagnostics.moneySource = amounts.moneySource;
 
   // Handle writein contracts
   if (isWriteinTokens(tokens)) {
@@ -3013,7 +3019,11 @@ function completeAggregateDiagnostics(
     diagnostics.contractText = bodyStart === -1 ? '' : trimmed.slice(bodyStart + 1).trim();
   }
 
+  // A combo's parser reads its one "@ price" without diagnostics. A
+  // straight's tokenizer records its own price source, and an "@" there may
+  // be followed by the size, not a price ("YG Lakers @ 2.2k").
   if (
+    result.betType !== 'straight' &&
     diagnostics.priceSource === 'default' &&
     result.bet.Price !== undefined &&
     message.includes('@')
