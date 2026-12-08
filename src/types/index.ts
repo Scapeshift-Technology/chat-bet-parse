@@ -352,7 +352,15 @@ export interface ParseDiagnostics {
   contractText: string;
   unconsumedText: string;
   unconsumedTokens: string[];
+  /** Where `bet.Price` was read; `default` when the message states no price
+   *  and the parser applied -110. */
   priceSource: 'explicitAt' | 'standaloneToken' | 'teamGlued' | 'totalGlued' | 'default';
+  /** Where a straight's `Risk` and `ToWin` came from: `stated`, both written
+   *  (`= $500 tw $1000`, `tp`); `price`, one or both worked out from
+   *  `bet.Price` (`= $500`, `= risk $500`, `= towin $500`), which is the
+   *  default -110 when `priceSource` is `default`. Absent when the bet
+   *  carries no money (an order with no size) and on a parlay or round robin. */
+  moneySource?: 'stated' | 'price';
 }
 
 export interface OrderShapeAssessment {

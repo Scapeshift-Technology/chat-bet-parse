@@ -293,3 +293,57 @@ describe('parseChatDetailed', () => {
     );
   });
 });
+
+// A straight's price source and money source (calchas ADR-227 amendment
+// 2026-12-07): a fill that states no price is sized at the default -110,
+// and the caller must be able to tell a stated price from the default and
+// money worked out from the price from money the message states.
+describe('parseChatDetailed price and money sources on a straight', () => {
+  it.each([
+    ['an "@" followed by the size', 'YG Lakers @ 2.2k'],
+    ['a spread whose "@" is followed by the size', 'YG Lakers -3 @ 1k'],
+    ['a writein whose "@" is followed by the size', 'YG writein 2024-11-05 Stock market to close above 40000 @ 2k'],
+    ['no "@" at all', 'YG NBA LAL -5.5 = $500'],
+  ])('reports the default price for %s', (_label, message) => {
+    const { result, diagnostics } = parseChatDetailed(message);
+
+    expect(result.bet.Price).toBe(-110);
+    expect(diagnostics.priceSource).toBe('default');
+  });
+
+  it.each([
+    ['YG NBA LAL -5.5 @ -120 = $500', -120, 'explicitAt'],
+    ['YG writein 2024-11-05 Stock market to close above 40000 @ -120 = 2k', -120, 'explicitAt'],
+    ['YG Lakers -3 -115 = 1k', -115, 'standaloneToken'],
+  ])('reports a stated price for %s', (message, price, source) => {
+    const { result, diagnostics } = parseChatDetailed(message);
+
+    expect(result.bet.Price).toBe(price);
+    expect(diagnostics.priceSource).toBe(source);
+  });
+
+  it('still reports a parlay\'s one "@ price" as stated', () => {
+    const { result, diagnostics } = parseChatDetailed('yg Parlay Cubs ml and over 8.5 @ +265 = $3500');
+
+    expect(result.bet.Price).toBe(265);
+    expect(diagnostics.priceSource).toBe('explicitAt');
+  });
+
+  it.each([
+    ['YG NBA LAL -5.5 = $500', 'price', 550, 500],
+    ['YG NBA LAL -5.5 = risk $500', 'price', 500, 454.55],
+    ['YG NBA LAL -5.5 = towin $500', 'price', 550, 500],
+    ['YG NBA LAL -5.5 = $500 tw $1000', 'stated', 500, 1000],
+    ['YG NBA LAL -5.5 = $500 tp $1500', 'stated', 500, 1000],
+  ])('reports where the money of %s came from', (message, moneySource, risk, toWin) => {
+    const { result, diagnostics } = parseChatDetailed(message);
+
+    expect(result.bet).toMatchObject({ Risk: risk, ToWin: toWin });
+    expect(diagnostics.moneySource).toBe(moneySource);
+  });
+
+  it('reports no money source for an order with no size or for a combo', () => {
+    expect(parseChatDetailed('IW Yankees -120').diagnostics.moneySource).toBeUndefined();
+    expect(parseChatDetailed('yg Parlay Cubs ml and over 8.5 @ +265 = $3500').diagnostics.moneySource).toBeUndefined();
+  });
+});
