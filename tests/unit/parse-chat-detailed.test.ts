@@ -430,6 +430,10 @@ describe("parseChatDetailed on a pick'em", () => {
       'IW Pelicans g2 pk -105',
       'IW 12/25 Pelicans pk -105',
       'IW Pelicans/Lakers pk @ -105',
+      // A date or a keyword among the tokens is read off before the shape is judged.
+      'IW Pelicans pk 12/25 -105',
+      'IW Pelicans pk -105 12/25',
+      'IW Pelicans pk league:NBA -105',
       // Each way of writing the size.
       'IW Pelicans pk -105 = 2.5',
       'IW Pelicans pk @ -105 = 2.5',
@@ -472,6 +476,21 @@ describe("parseChatDetailed on a pick'em", () => {
       expect(errorClass).not.toBe('parsed');
       expect(errorClass).toBe(errorClassOf(asMoneylineSpelling(message)));
     });
+  });
+
+  // Beside a line or a total the refusal is one class, wherever the period
+  // is written.
+  it.each([
+    'IW Pelicans -1.5 pk -105',
+    'IW 2h Pelicans -1.5 pk -105',
+    'IW Pelicans/Lakers u210.5 pk @ -105',
+    'IW h1 Pelicans u110.5 pk -105',
+    'IW h1 Pelicans/Lakers u110.5 pk -105',
+    'IW Pelicans TT o110.5 pk -105',
+    'IW 2h Pelicans TT o55.5 pk @ -105',
+  ])('throws InvalidContractTypeError for %s', message => {
+    expect(() => parseChatDetailed(message)).toThrow(InvalidContractTypeError);
+    expect(() => parseChat(message)).toThrow(InvalidContractTypeError);
   });
 
   it.each([
