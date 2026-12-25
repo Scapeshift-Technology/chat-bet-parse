@@ -321,6 +321,90 @@ export const writeinErrorTestCases: ErrorTestCase[] = [
     expectedErrorType: 'InvalidContractTypeError',
     expectedErrorMessage: 'Unable to determine contract type from: "Padres/Pirates u8.5 +0"'
   },
+  // A moneyline marker beside any line, total or prop is the same
+  // contradiction, whichever side of it the marker stands: these used to
+  // book the bet on a contestant named "LAA ML" or "Pelicans ML", or to drop
+  // the marker without a trace.
+  {
+    description: 'moneyline marker after a team total is not a contract (the team is not "LAA ML")',
+    input: 'IW LAA TT o3.5 ML @ -115',
+    expectedErrorType: 'InvalidContractTypeError',
+    expectedErrorMessage: 'Unable to determine contract type from: "LAA TT o3.5 ML"'
+  },
+  {
+    description: 'moneyline marker before a spread line is not a contract (the team is not "Pelicans ML")',
+    input: 'IW Pelicans ML -3 @ -110',
+    expectedErrorType: 'InvalidContractTypeError',
+    expectedErrorMessage: 'Unable to determine contract type from: "Pelicans ML -3"'
+  },
+  {
+    description: 'moneyline marker after an over/under prop is not a contract',
+    input: 'IW LeBron points o25.5 ML @ -115',
+    expectedErrorType: 'InvalidContractTypeError',
+    expectedErrorMessage: 'Unable to determine contract type from: "LeBron points o25.5 ML"'
+  },
+  {
+    description: '+0 moneyline marker after an over/under prop is not a contract',
+    input: 'IW LeBron points o25.5 +0 @ -115',
+    expectedErrorType: 'InvalidContractTypeError',
+    expectedErrorMessage: 'Unable to determine contract type from: "LeBron points o25.5 +0"'
+  },
+  {
+    description: 'moneyline marker glued to a team total line is not a contract (the team is not "LAA ML")',
+    input: 'IW LAA TT o3.5ML @ -115',
+    expectedErrorType: 'InvalidContractTypeError',
+    expectedErrorMessage: 'Unable to determine contract type from: "LAA TT o3.5ML"'
+  },
+  {
+    description: 'moneyline marker glued to a game total line is still not a contract',
+    input: 'IW Padres/Pirates u8.5ML @ -115',
+    expectedErrorType: 'InvalidContractTypeError',
+    expectedErrorMessage: 'Unable to determine contract type from: "Padres/Pirates u8.5ML"'
+  },
+  // The marker is the same marker glued to what stands beside it, or spelled
+  // as the zero line "-0.0".
+  {
+    description: 'moneyline marker glued to the spread line after it is not a contract (the team is not "Pelicans ML")',
+    input: 'IW Pelicans ML-3',
+    expectedErrorType: 'InvalidContractTypeError',
+    expectedErrorMessage: 'Unable to determine contract type from: "Pelicans ML-3"'
+  },
+  {
+    description: 'moneyline marker glued to a plus line after it is not a contract',
+    input: 'IW Pelicans ML+3.5 @ -110',
+    expectedErrorType: 'InvalidContractTypeError',
+    expectedErrorMessage: 'Unable to determine contract type from: "Pelicans ML+3.5"'
+  },
+  {
+    description: 'moneyline marker glued after the unit word of a team total is not a contract (the team is not "LAA ML")',
+    input: 'IW LAA TT o3.5 runsML',
+    expectedErrorType: 'InvalidContractTypeError',
+    expectedErrorMessage: 'Unable to determine contract type from: "LAA TT o3.5 runsML"'
+  },
+  {
+    description: 'the zero line spelled -0.0 after a team total is not a contract (the team is not "LAA -0.0")',
+    input: 'IW LAA TT o3.5 -0.0 @ -115',
+    expectedErrorType: 'InvalidContractTypeError',
+    expectedErrorMessage: 'Unable to determine contract type from: "LAA TT o3.5 -0.0"'
+  },
+  {
+    description: 'the zero line spelled -0.0 after a game total is not a contract',
+    input: 'IW Padres/Pirates u8.5 -0.0 @ -115',
+    expectedErrorType: 'InvalidContractTypeError',
+    expectedErrorMessage: 'Unable to determine contract type from: "Padres/Pirates u8.5 -0.0"'
+  },
+  {
+    description: 'the zero line spelled -0.0 after a yes/no prop is not a contract',
+    input: 'IW DET first team to score -0.0 @ -170',
+    expectedErrorType: 'InvalidContractTypeError',
+    expectedErrorMessage: 'Unable to determine contract type from: "DET first team to score -0.0"'
+  },
+  {
+    description: 'moneyline marker after a yes/no prop is not a contract (the contestant is not "DET first team to score ML")',
+    input: 'IW DET first team to score ML @ -170',
+    expectedErrorType: 'InvalidContractTypeError',
+    expectedErrorMessage: 'Unable to determine contract type from: "DET first team to score ML"'
+  },
   {
     description: 'explicit @ price wins over a team-glued number — the glued digits then fail the moneyline contestant rule',
     input: 'YG Guardians-128 @ -115 = 2k',
