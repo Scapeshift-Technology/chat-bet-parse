@@ -125,9 +125,11 @@ const SINGLE_TEAM_TOTAL = new RegExp(
   'i'
 );
 
-// A moneyline marker: "ML" or the +0/-0 spelling, standing alone or glued to
-// the line before it ("o3.5ML").
-const MONEYLINE_MARKER = /(?:^|\s|\d)(?:ml|[+-]0)(?=\s|$)/i;
+// A moneyline marker: "ML" or a zero line ("+0", "-0", "-0.0"), standing
+// alone or glued to what is beside it: the line before it ("o3.5ML"), the
+// unit word before it ("runsML") or the line after it ("ML-3"). Every check
+// for a marker asks this one pattern.
+const MONEYLINE_MARKER = /(?:^|\s|\d|runs)(?:ml|[+-]0+(?:\.0+)?)(?=\s|$|[+-]\d)/i;
 
 // A signed number standing alone is a price from 100 up ("+145", "-110") and
 // a line below that ("-1.5", "+21").
