@@ -277,6 +277,7 @@ over_under       = ("o" | "u" | "over" | "under" | "ov" | "ovr" | "un" | "und") 
 line             = digit+ ["." "5"]
 
 (* USA odds format: +150, -110, -115.5 — or a price word for +100 (even, ev, pk, pick, pick'em; any case, after "@", standalone, or glued to a total line) *)
+(* In a straight bet or a parlay / round robin leg, a pick'em word with a price posted right after it and nothing after that but the size ("pk -105", "pk @ +105 = 1k") is not the price: it is read as the token "ML", so the message parses exactly as its "ML" spelling does, except that it throws where that contract is not a moneyline *)
 usa_price        = ("+" | "-") digit+ ["." digit+] | "even" | "ev" | "pk" | "pick" | "pick'em"
 
 (* Size formats with different interpretations *)

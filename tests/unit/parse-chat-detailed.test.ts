@@ -1,5 +1,6 @@
 import {
   ChatBetParseError,
+  InvalidContractTypeError,
   parseChat,
   parseChatDetailed,
   type OrderShapeAssessment,
@@ -345,5 +346,257 @@ describe('parseChatDetailed price and money sources on a straight', () => {
   it('reports no money source for an order with no size or for a combo', () => {
     expect(parseChatDetailed('IW Yankees -120').diagnostics.moneySource).toBeUndefined();
     expect(parseChatDetailed('yg Parlay Cubs ml and over 8.5 @ +265 = $3500').diagnostics.moneySource).toBeUndefined();
+  });
+});
+
+// A pick'em ("pk", "pick", "pick'em") names the contract: a moneyline. Before,
+// the word was always the +100 price: "IW Pelicans 2h PK -105" booked +100 and
+// left "-105" unread, and "IW Pelicans 2H PK @ +105" booked +100 and lost the
+// "@ +105" without a trace (measured on 0.19.0, 2026-12-24).
+//
+// THE INVARIANT. In the rule's shape (the standalone word; a signed price of
+// 100 or more right after it, bare or in the message's one "@" slot; then
+// nothing but the size) the tokenizer reads the word as the token "ML" and
+// changes nothing else. So a priced pick'em reads exactly as the same message
+// with "ML" in the word's place: result, diagnostics and order shape, word
+// for word. The one exception: where the contract is not a moneyline the
+// pick'em form throws, whatever the "ML" form does. Outside the shape the
+// word is the +100 price word it was.
+describe("parseChatDetailed on a pick'em", () => {
+  const options = { referenceDate: new Date('2026-12-24T12:00:00Z') };
+  const asMoneylineSpelling = (message: string) =>
+    message.replace(/ (?:pk|pick'?em|pick)(?= )/i, ' ML');
+  // Everything a detailed parse returns but the fill's clock and the message
+  // itself; a parlay's or round robin's contract text is the message body.
+  const comparable = (message: string) => {
+    const detailed = parseChatDetailed(message, options);
+    const combo = detailed.result.betType !== 'straight';
+    return JSON.parse(
+      JSON.stringify({
+        ...detailed,
+        diagnostics: {
+          ...detailed.diagnostics,
+          rawInput: undefined,
+          contractText: combo ? undefined : detailed.diagnostics.contractText,
+        },
+      }),
+      (key, value) => (key === 'ExecutionDtm' ? undefined : value)
+    );
+  };
+  const errorClassOf = (message: string): string => {
+    try {
+      parseChatDetailed(message, options);
+    } catch (error) {
+      return (error as Error).constructor.name;
+    }
+    return 'parsed';
+  };
+  const moneylineOf = (message: string) => {
+    const detailed = parseChatDetailed(message);
+    expect(detailed.result.contractType).toBe('HandicapContestantML');
+    expect(detailed.result.contract).toMatchObject({ Contestant: 'Pelicans' });
+    return detailed;
+  };
+  const periodOf = (detailed: ReturnType<typeof parseChatDetailed>) =>
+    'Period' in detailed.result.contract
+      ? `${detailed.result.contract.Period.PeriodTypeCode}${detailed.result.contract.Period.PeriodNumber}`
+      : undefined;
+
+  describe('the invariant: in the shape, it reads exactly as "ML" in its place', () => {
+    it.each([
+      // The four rows measured wrong.
+      'IW Pelicans 2h PK -105',
+      'IW Pelicans 2h pk +105',
+      'IW Pelicans 2H PK @ +105',
+      'IW Pelicans 2H pk @ -105',
+      // First half, full game, a decimal price, each spelling of the word.
+      'IW Pelicans 1h PK -105',
+      'IW Pelicans 1H pk @ +105',
+      'IW Pelicans PK -105',
+      'IW Pelicans pk @ +105',
+      'IW Pelicans pk +102.5',
+      'IW Pelicans pick -105',
+      "IW Pelicans Pick'em @ -105",
+      'IW Pelicans pickem +102.5',
+      // The period written first; rotation number, league, game number, date.
+      'IW 2h Pelicans pk -105',
+      'IW 501 Pelicans PK -105',
+      'IW 501 Pelicans 2h pk @ +105',
+      'IW NBA Pelicans pk -105',
+      'IW Pelicans g2 pk -105',
+      'IW 12/25 Pelicans pk -105',
+      'IW Pelicans/Lakers pk @ -105',
+      // Each way of writing the size.
+      'IW Pelicans pk -105 = 2.5',
+      'IW Pelicans pk @ -105 = 2.5',
+      'YG Pelicans 2h PK -105 = 1k',
+      'YG Pelicans 2H PK @ +105 = 1k',
+      'YG Pelicans pk -105 = $500',
+      'YG Pelicans pk -105 $500',
+      'YG Pelicans pk -105 = $500 tw $450',
+      'YG 501 Pelicans 2h PK -105 = 1k',
+      // A leg of a parlay or a round robin, whose price always follows "@".
+      'IWP Pelicans 2h pk @ +105 & Lakers @ -110',
+      'YGP Pelicans 2h pk @ +105 & Lakers @ -110 = $100',
+      'IWRR 3c2 Pelicans 2h pk @ +105 & Lakers @ -110 & Celtics @ +120',
+      'YGRR 3c2 Pelicans 2h pk @ +105 & Lakers @ -110 & Celtics @ +120 = $100 per',
+    ])('%s', message => {
+      const parsed = comparable(message);
+
+      expect(parsed).toEqual(comparable(asMoneylineSpelling(message)));
+      // Not the +100 price word, and nothing left unread.
+      expect(JSON.stringify(parsed.result)).toMatch(/"Price":-?10[25]/);
+      expect(parsed.diagnostics.unconsumedTokens).toEqual([]);
+    });
+
+    // A malformed message in the shape fails as its "ML" spelling does.
+    it.each([
+      ['a spread line', 'IW Pelicans -1.5 pk -105'],
+      ['a spread line and an "@" price', 'IW Pelicans -1.5 pk @ -105'],
+      ['a total', 'IW Pelicans/Lakers u210.5 pk -105'],
+      ['a total and an "@" price', 'IW Pelicans/Lakers u210.5 pk @ -105'],
+      ['a spread line, the period first', 'IW 2h Pelicans -1.5 pk -105'],
+      ['a total, the period first', 'IW h1 Pelicans u110.5 pk -105'],
+      ['a team total marker with no line', 'IW Pelicans TT pk -105'],
+      ['a league and no contestant', 'IW NBA pk -105'],
+      ['a sport and no contestant', 'IW Basketball pk @ -105'],
+      ['a rotation number and no contestant', 'IW 501 pk -105'],
+      ['no contestant at all', 'IW pk -105'],
+    ])('throws the same error for %s', (_label, message) => {
+      const errorClass = errorClassOf(message);
+
+      expect(errorClass).not.toBe('parsed');
+      expect(errorClass).toBe(errorClassOf(asMoneylineSpelling(message)));
+    });
+  });
+
+  // THE ONE EXCEPTION. A priced pick'em names a moneyline and nothing else.
+  // The "ML" spelling of each of these parses on 0.19.0: a team total and a
+  // yes/no prop under a name ending in "ML", an over/under prop with the
+  // marker dropped, a series.
+  it.each([
+    ['a team total', 'IW Pelicans TT o110.5 pk -105'],
+    ['a team total and an "@" price', 'IW Pelicans TT o110.5 pk @ -105'],
+    ['an over/under prop', 'IW LeBron points o25.5 pk @ -115'],
+    ['a yes/no prop', 'IW DET first team to score pk @ -170'],
+    ['a series', 'IW Lakers 7-Game Series pk -105'],
+  ])('refuses a priced pick\'em beside %s, where the ML spelling parses', (_label, message) => {
+    expect(() => parseChatDetailed(message)).toThrow(InvalidContractTypeError);
+    expect(() => parseChat(message)).toThrow(InvalidContractTypeError);
+    expect(errorClassOf(asMoneylineSpelling(message))).toBe('parsed');
+  });
+
+  it.each([
+    ['IW Pelicans 2h PK -105', -105, 'standaloneToken', 'H2'],
+    ['IW Pelicans 2h pk +105', 105, 'standaloneToken', 'H2'],
+    ['IW Pelicans 2H PK @ +105', 105, 'explicitAt', 'H2'],
+    ['IW Pelicans 1h PK -105', -105, 'standaloneToken', 'H1'],
+    ['IW Pelicans PK -105', -105, 'standaloneToken', 'M0'],
+    ['IW 501 Pelicans PK -105', -105, 'standaloneToken', 'M0'],
+    ['YG Pelicans 2h PK -105 = 1k', -105, 'standaloneToken', 'H2'],
+    ['YG Pelicans 2H PK @ +105 = 1k', 105, 'explicitAt', 'H2'],
+  ])('reads the price posted after it: %s', (message, price, priceSource, period) => {
+    const detailed = moneylineOf(message);
+
+    expect(detailed.result.bet.Price).toBe(price);
+    expect(periodOf(detailed)).toBe(period);
+    expectDiagnostics(detailed.diagnostics, { priceSource, unconsumedTokens: [], unconsumedText: '' });
+  });
+
+  it('makes a full-game pick\'em with a posted price a strong moneyline, as "ML" is', () => {
+    const detailed = parseChatDetailed('IW Pelicans PK -105');
+
+    expect(detailed.diagnostics.contractText).toBe('Pelicans ML');
+    expect(detailed.orderShape).toEqual({
+      kind: 'structured',
+      confidence: 'strong',
+      reasons: ['has explicit ml token'],
+    });
+  });
+
+  it('works a parlay fill\'s to-win out from the posted price, not from +100', () => {
+    const posted = parseChat('YGP Pelicans pk @ +105 & Lakers @ -110 = $100');
+    const evenMoney = parseChat('YGP Pelicans @ pk & Lakers @ -110 = $100');
+
+    // 2.05 x (1 + 100/110) - 1 = 2.9136 to one.
+    expect(posted.bet.ToWin).toBeCloseTo(291.36, 2);
+    expect(evenMoney.bet.ToWin).toBeCloseTo(281.82, 2);
+  });
+
+  it.each([
+    ['IW Pelicans 2H PK', 'standaloneToken', 'H2'],
+    ['IW Pelicans 2h pk', 'standaloneToken', 'H2'],
+    ['IW Pelicans pk 2h', 'standaloneToken', 'H2'],
+    ['IW Pelicans 1h PK', 'standaloneToken', 'H1'],
+    ['IW Pelicans PK', 'standaloneToken', 'M0'],
+    ['IW 501 Pelicans pk', 'standaloneToken', 'M0'],
+    ['IW Pelicans @ pk', 'explicitAt', 'M0'],
+    ['YG Pelicans 2H PK = 1k', 'standaloneToken', 'H2'],
+    ['YG 501 Pelicans pk = 1k', 'standaloneToken', 'M0'],
+  ])('is even money when no price is posted: %s', (message, priceSource, period) => {
+    const detailed = moneylineOf(message);
+
+    expect(detailed.result.bet.Price).toBe(100);
+    expect(periodOf(detailed)).toBe(period);
+    expectDiagnostics(detailed.diagnostics, { priceSource, unconsumedTokens: [] });
+    expect(detailed.diagnostics.contractText).not.toMatch(/\bml\b/i);
+  });
+
+  it('keeps a bare full-game pick\'em a weak bare moneyline', () => {
+    expect(parseChatDetailed('IW Pelicans PK').orderShape).toEqual({
+      kind: 'bareMoneyline',
+      confidence: 'weak',
+      reasons: ['bare free-form contestant with standalone price'],
+    });
+  });
+
+  it.each([
+    ['IW Pelicans 2h ML @ +105', 105, 'explicitAt'],
+    ['IW Pelicans 2h ML -105', -105, 'standaloneToken'],
+  ])('leaves the ML spelling as it was: %s', (message, price, priceSource) => {
+    const detailed = moneylineOf(message);
+
+    expect(detailed.result.bet.Price).toBe(price);
+    expect(periodOf(detailed)).toBe('H2');
+    expectDiagnostics(detailed.diagnostics, { priceSource, unconsumedTokens: [] });
+  });
+
+  // Outside the shape the word is read as it was before.
+  it.each([
+    ['a line, not a price, after it', 'IW Pelicans PK -3', ['-3']],
+    ['a word between it and the price', 'IW Pelicans pk now -105', ['now', '-105']],
+    ['an even-money word, which names no contract', 'IW Pelicans even -105', ['-105']],
+    ['a line after the price', 'IW Pelicans pk -105 -3', ['-105', '-3']],
+    ['a second price after the price', 'IW Pelicans pk -105 -110', ['-105', '-110']],
+    ['a word after the price', 'IW Pelicans pk -105 thanks', ['-105', 'thanks']],
+    ['a period after the price', 'IW Pelicans pk -105 2h', ['-105', '2h']],
+  ])('stays even money and reports what it did not read for %s', (_label, message, unconsumed) => {
+    const detailed = moneylineOf(message);
+
+    expect(detailed.result.bet.Price).toBe(100);
+    expectDiagnostics(detailed.diagnostics, {
+      priceSource: 'standaloneToken',
+      unconsumedTokens: unconsumed,
+    });
+  });
+
+  it.each([
+    ['odds below 100 in the "@" slot', 'IW Pelicans pk @ -3'],
+    ['zero odds in the "@" slot', 'IW Pelicans pk @ +0'],
+    ['a size in the "@" slot', 'IW Pelicans pk @ 2k'],
+    ['a second price in the "@" slot', 'IW Pelicans pk -105 @ +120'],
+    ['a line after the "@" price', 'IW Pelicans pk @ -105 -3'],
+    ['a price followed by a stake and a second "@" price', 'YG Pelicans pk -105 = $100 @ +120 = $500'],
+    ['a price, a word and then the size', 'YG Pelicans pk -105 thanks $500'],
+  ])('never takes %s as the price', (_label, message) => {
+    expect(moneylineOf(message).result.bet.Price).toBe(100);
+  });
+
+  it('still reads a pick\'em after a line as that line\'s even-money price', () => {
+    const spread = parseChatDetailed('IW Pelicans -1.5 pk');
+
+    expect(spread.result.contractType).toBe('HandicapContestantLine');
+    expect(spread.result.bet.Price).toBe(100);
+    expectDiagnostics(spread.diagnostics, { priceSource: 'standaloneToken', unconsumedTokens: [] });
   });
 });
