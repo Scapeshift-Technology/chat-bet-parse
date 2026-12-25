@@ -58,6 +58,7 @@ import { parseNcrNotation } from './ncr';
 
 import {
   parsePrice,
+  PICK_EM_WORD,
   PRICE_WORD,
   PRICE_WORD_SOURCE,
   parseOrderSize,
@@ -126,6 +127,19 @@ const SINGLE_TEAM_TOTAL = new RegExp(
 
 // A standalone moneyline marker: "ML" or the +0/-0 spelling.
 const MONEYLINE_MARKER = /(?:^|\s)(?:ml|[+-]0)(?=\s|$)/i;
+
+// A signed number standing alone is a price from 100 up ("+145", "-110") and
+// a line below that ("-1.5", "+21").
+function isStandalonePrice(token: string | undefined): boolean {
+  return (
+    token !== undefined &&
+    /^[+-]\d+(?:\.\d+)?$/.test(token) &&
+    parseFloat(token.substring(1)) >= 100
+  );
+}
+
+// The zero line as its own token, "+0" or "-0": a moneyline.
+const ZERO_LINE = /^[+-]0+(?:\.0+)?$/;
 
 // A price word glued to a total line: "u4.5ev", "o8.5pk".
 const TOTAL_GLUED_PRICE_WORD = new RegExp(
@@ -202,6 +216,7 @@ interface ParsedTokens {
   size?: number; // Backward compat: when simple size syntax used
   risk?: number; // When risk specified explicitly or via tw/tp syntax
   toWin?: number; // When toWin specified explicitly or via tw/tp syntax
+  namedByPickEm?: boolean; // A priced pick'em stood where the "ML" marker is
   rawInput: string;
 }
 
@@ -694,6 +709,7 @@ function tokenizeChat(
   let price: number | undefined;
   let eventDate: Date | undefined;
   let isFreeBet: boolean | undefined;
+  let namedByPickEm = false;
 
   // Parse keywords from the text after prefix (before rotation number extraction)
   // First, get all text before @ and = markers
@@ -883,34 +899,42 @@ function tokenizeChat(
   // Look for USA odds patterns in the contract text; a standalone price word
   // ("under 4.5 even", "-1.5 pk") is the price the same way a signed number is.
   for (let i = currentIndex; i < contractEndIndex; i++) {
-    if (PRICE_WORD.test(parts[i])) {
+    // A pick'em names the contract: a moneyline. In one shape (the standalone
+    // word; a signed price of 100 or more right after it, bare or in the
+    // message's one "@" slot; then nothing but the size) the word is read as
+    // the token "ML" and nothing else changes, so the message parses exactly
+    // as it would with "ML" in the word's place. The one exception is in
+    // parseRegularContract: a contract so named must be a moneyline. In any
+    // other shape the word is the +100 price word it always was.
+    if (PICK_EM_WORD.test(parts[i])) {
+      const inAtSlot = parts[i + 1] === '@';
+      const postedIndex = inAtSlot ? i + 2 : i + 1;
+      const afterPosted = postedIndex + 1;
+      const onlySizeFollows =
+        afterPosted === parts.length ||
+        afterPosted === sizeIndex ||
+        (parts[afterPosted] === '=' && afterPosted === sizeIndex - 1);
+      if (
+        isStandalonePrice(parts[postedIndex]) &&
+        priceIndex === (inAtSlot ? postedIndex : -1) &&
+        onlySizeFollows
+      ) {
+        parts[i] = 'ML';
+        namedByPickEm = true;
+        continue;
+      }
+    }
+    if (PRICE_WORD.test(parts[i]) || isStandalonePrice(parts[i])) {
       contractEndIndex = i;
       price = parsePrice(parts[i], rawInput);
       setPriceSource(diagnostics, 'standaloneToken');
       postPriceTailParts = parts.slice(i + 1, markerContractEndIndex);
       break;
     }
-    if (/^[+-]\d+(?:\.\d+)?$/.test(parts[i])) {
-      // Check if this is a spread line (small number <= 50 or fractional) or a price (> 100)
-      const value = parseFloat(parts[i].substring(1)); // Remove +/- sign
-
-      // Special case: +0 or -0 is always a moneyline - keep it in contract text for type detection
-      if (value === 0) {
-        // Don't change contractEndIndex - keep +0/-0 in contract text
-        // Don't set price here, let the @ price be used instead
-        break;
-      }
-      // Numbers with absolute value 0-99 should NEVER be treated as prices
-      // Only values >= 100 are likely prices (e.g., +145, -110)
-      else if (value >= 100) {
-        // This looks like a price - split the contract text here
-        contractEndIndex = i;
-        price = parsePrice(parts[i], rawInput);
-        setPriceSource(diagnostics, 'standaloneToken');
-        postPriceTailParts = parts.slice(i + 1, markerContractEndIndex);
-        break;
-      }
-      // Otherwise, it's likely a spread line, keep it in the contract text
+    // The zero line stays in the contract text for type detection, and the
+    // "@" price is used. Any other signed number is a line and stays too.
+    if (ZERO_LINE.test(parts[i])) {
+      break;
     }
   }
 
@@ -1142,6 +1166,7 @@ function tokenizeChat(
     size,
     risk,
     toWin,
+    namedByPickEm,
     rawInput,
   };
 }
@@ -1914,6 +1939,10 @@ function parseRegularContract(tokens: ParsedTokens): {
   contract: Contract;
 } {
   const contractType = detectContractType(tokens.contractText, tokens.rawInput);
+  // A priced pick'em names a moneyline and nothing else.
+  if (tokens.namedByPickEm && contractType !== 'HandicapContestantML') {
+    throw new InvalidContractTypeError(tokens.rawInput, tokens.contractText);
+  }
   const { sport: statedSport, league } = inferSportAndLeague(
     undefined,
     tokens.explicitLeague,

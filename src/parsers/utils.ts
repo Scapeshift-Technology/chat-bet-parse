@@ -40,10 +40,20 @@ import {
  * pick'em, any case. Accepted wherever a numeric price is — after "@", as
  * a standalone token, or glued to a total line — and always +100 (live
  * fills 2026-09-08: "h1 phillies under 4.5 even" lost the word and booked
- * at -110).
+ * at -110). The one word that is not always the price is a pick'em with a
+ * price posted after it (PICK_EM_WORD).
  */
-export const PRICE_WORD_SOURCE = "(?:even|ev|pk|pick(?:'?em)?)";
+const PICK_EM_WORD_SOURCE = "(?:pk|pick(?:'?em)?)";
+export const PRICE_WORD_SOURCE = `(?:even|ev|${PICK_EM_WORD_SOURCE})`;
 export const PRICE_WORD = new RegExp(`^${PRICE_WORD_SOURCE}$`, 'i');
+
+/**
+ * The price words that also name a contract. A pick'em is a moneyline, so
+ * "pk -105" and "pk @ +105" are that moneyline at the posted price: the
+ * tokenizer reads the word as "ML" there (the shape is spelled out at its
+ * price scan). In any other shape the word is the +100 price word.
+ */
+export const PICK_EM_WORD = new RegExp(`^${PICK_EM_WORD_SOURCE}$`, 'i');
 
 /**
  * Parses USA odds format: +150, -110, -115.5, or a price word (even, pk)
