@@ -356,18 +356,22 @@ describe('parseChatDetailed price and money sources on a straight', () => {
 //
 // THE INVARIANT. In the rule's shape (the standalone word; a signed price of
 // 100 or more right after it, bare or in the message's one "@" slot; then
-// nothing but the size) the tokenizer reads the word as the token "ML" and
-// changes nothing else. So a priced pick'em reads exactly as the same message
-// with "ML" in the word's place: result, diagnostics and order shape, word
-// for word. The one exception: where the contract is not a moneyline the
-// pick'em form throws, whatever the "ML" form does. Outside the shape the
-// word is the +100 price word it was.
+// nothing but the size; judged, as every rule of the tokenizer is, once the
+// date and the keywords are read off the message) the tokenizer reads the
+// word as the token "ML" and changes nothing else. So a priced pick'em reads
+// exactly as the same message with "ML" in the word's place: result,
+// diagnostics and order shape, word for word. Two limits. Where the contract
+// is not a moneyline the pick'em form throws, whatever the "ML" form does.
+// And a parlay's or round robin's detailed contractText is the message body
+// as typed, for any spelling, so it carries the word that was typed.
+// Outside the shape the word is the +100 price word it was.
 describe("parseChatDetailed on a pick'em", () => {
   const options = { referenceDate: new Date('2026-12-24T12:00:00Z') };
   const asMoneylineSpelling = (message: string) =>
     message.replace(/ (?:pk|pick'?em|pick)(?= )/i, ' ML');
   // Everything a detailed parse returns but the fill's clock and the message
-  // itself; a parlay's or round robin's contract text is the message body.
+  // itself. A parlay's or round robin's contract text is the message body as
+  // typed, which a test of its own pins below.
   const comparable = (message: string) => {
     const detailed = parseChatDetailed(message, options);
     const combo = detailed.result.betType !== 'straight';
@@ -470,7 +474,21 @@ describe("parseChatDetailed on a pick'em", () => {
     });
   });
 
-  // THE ONE EXCEPTION. A priced pick'em names a moneyline and nothing else.
+  it.each([
+    ['IWP Pelicans 2h pk @ +105 & Lakers @ -110', 'Pelicans 2h pk @ +105 & Lakers @ -110'],
+    ['IWP Pelicans 2h ML @ +105 & Lakers @ -110', 'Pelicans 2h ML @ +105 & Lakers @ -110'],
+    [
+      'YGRR 3c2 Pelicans pk @ +105 & Lakers @ -110 & Celtics @ +120 = $100 per',
+      '3c2 Pelicans pk @ +105 & Lakers @ -110 & Celtics @ +120 = $100 per',
+    ],
+  ])('reports the body as typed as the contract text of %s', (message, body) => {
+    const { diagnostics } = parseChatDetailed(message, options);
+
+    expect(diagnostics.contractText).toBe(body);
+    expect(diagnostics.priceSource).toBe('default');
+  });
+
+  // THE EXCEPTION. A priced pick'em names a moneyline and nothing else.
   // The "ML" spelling of each of these parses on 0.19.0: a team total and a
   // yes/no prop under a name ending in "ML", an over/under prop with the
   // marker dropped, a series.
