@@ -125,8 +125,9 @@ const SINGLE_TEAM_TOTAL = new RegExp(
   'i'
 );
 
-// A standalone moneyline marker: "ML" or the +0/-0 spelling.
-const MONEYLINE_MARKER = /(?:^|\s)(?:ml|[+-]0)(?=\s|$)/i;
+// A moneyline marker: "ML" or the +0/-0 spelling, standing alone or glued to
+// the line before it ("o3.5ML").
+const MONEYLINE_MARKER = /(?:^|\s|\d)(?:ml|[+-]0)(?=\s|$)/i;
 
 // A signed number standing alone is a price from 100 up ("+145", "-110") and
 // a line below that ("-1.5", "+21").
@@ -1939,8 +1940,16 @@ function parseRegularContract(tokens: ParsedTokens): {
   contract: Contract;
 } {
   const contractType = detectContractType(tokens.contractText, tokens.rawInput);
-  // A priced pick'em names a moneyline and nothing else.
-  if (tokens.namedByPickEm && contractType !== 'HandicapContestantML') {
+  // A moneyline marker beside a line, a total or a prop ("LAA TT o3.5 ML",
+  // "Pelicans ML -3") is a contradiction, not part of a name. A series has
+  // no line to contradict, though a priced pick'em names a moneyline and
+  // nothing else. parseGameTotal checks again once the total's own text is
+  // gone, which also shows a marker glued to it ("o0.5 runsML").
+  if (
+    contractType !== 'HandicapContestantML' &&
+    (tokens.namedByPickEm ||
+      (contractType !== 'Series' && MONEYLINE_MARKER.test(tokens.contractText)))
+  ) {
     throw new InvalidContractTypeError(tokens.rawInput, tokens.contractText);
   }
   const { sport: statedSport, league } = inferSportAndLeague(

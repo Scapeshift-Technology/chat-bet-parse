@@ -360,8 +360,9 @@ describe('parseChatDetailed price and money sources on a straight', () => {
 // date and the keywords are read off the message) the tokenizer reads the
 // word as the token "ML" and changes nothing else. So a priced pick'em reads
 // exactly as the same message with "ML" in the word's place: result,
-// diagnostics and order shape, word for word. Two limits. Where the contract
-// is not a moneyline the pick'em form throws, whatever the "ML" form does.
+// diagnostics and order shape, word for word. Two limits. Beside a series
+// the pick'em form throws while the "ML" form parses (a marker beside any
+// other line, total or prop throws for both spellings).
 // And a parlay's or round robin's detailed contractText is the message body
 // as typed, for any spelling, so it carries the word that was typed.
 // Outside the shape the word is the +100 price word it was.
@@ -466,6 +467,10 @@ describe("parseChatDetailed on a pick'em", () => {
       ['a spread line, the period first', 'IW 2h Pelicans -1.5 pk -105'],
       ['a total, the period first', 'IW h1 Pelicans u110.5 pk -105'],
       ['a team total marker with no line', 'IW Pelicans TT pk -105'],
+      ['a team total', 'IW Pelicans TT o110.5 pk -105'],
+      ['a team total and an "@" price', 'IW Pelicans TT o110.5 pk @ -105'],
+      ['an over/under prop', 'IW LeBron points o25.5 pk @ -115'],
+      ['a yes/no prop', 'IW DET first team to score pk @ -170'],
       ['a league and no contestant', 'IW NBA pk -105'],
       ['a sport and no contestant', 'IW Basketball pk @ -105'],
       ['a rotation number and no contestant', 'IW 501 pk -105'],
@@ -507,17 +512,12 @@ describe("parseChatDetailed on a pick'em", () => {
     expect(diagnostics.priceSource).toBe('default');
   });
 
-  // THE EXCEPTION. A priced pick'em names a moneyline and nothing else.
-  // The "ML" spelling of each of these parses on 0.19.0: a team total and a
-  // yes/no prop under a name ending in "ML", an over/under prop with the
-  // marker dropped, a series.
-  it.each([
-    ['a team total', 'IW Pelicans TT o110.5 pk -105'],
-    ['a team total and an "@" price', 'IW Pelicans TT o110.5 pk @ -105'],
-    ['an over/under prop', 'IW LeBron points o25.5 pk @ -115'],
-    ['a yes/no prop', 'IW DET first team to score pk @ -170'],
-    ['a series', 'IW Lakers 7-Game Series pk -105'],
-  ])('refuses a priced pick\'em beside %s, where the ML spelling parses', (_label, message) => {
+  // THE EXCEPTION. A priced pick'em names a moneyline and nothing else. A
+  // series has no line for a marker to contradict, so its "ML" spelling
+  // parses; the pick'em form still refuses.
+  it('refuses a priced pick\'em beside a series, where the ML spelling parses', () => {
+    const message = 'IW Lakers 7-Game Series pk -105';
+
     expect(() => parseChatDetailed(message)).toThrow(InvalidContractTypeError);
     expect(() => parseChat(message)).toThrow(InvalidContractTypeError);
     expect(errorClassOf(asMoneylineSpelling(message))).toBe('parsed');

@@ -105,5 +105,14 @@ export const seriesTestCases: TestCase[] = [
     expectedSize: 1000,
     expectedTeam1: 'Series Aces',
     expectedSeriesLength: 3
+  },
+  {
+    description: 'IW Series with a moneyline marker is still the series (a series has no line to contradict)',
+    input: 'IW Lakers 7-Game Series ML @ +120',
+    expectedChatType: 'order',
+    expectedContractType: 'Series',
+    expectedPrice: 120,
+    expectedTeam1: 'Lakers',
+    expectedSeriesLength: 7
   }
 ];
